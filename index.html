@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CGO Dashboard</title>
+    
+    <!-- Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <!-- Libraries -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    
+    <!-- Leaflet CSS & JS (CDNJS) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" xintegrity="sha512-Zcn6bjR/8RZbLEpLIeOwNtzREBAJnUKESxces60Mpoj+2okopSA8Ups/3c5QM47CwdXnQlI1Awvn14y/3n9I0A==" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" xintegrity="sha512-BwHfrr4c9kmRkLw6iXFdzcdWV/PGkVgiIyIWLLlTSXzWQzxuSg4DiQUCpauz/EWjgk5TYQqX/nyB6E8ZbCJJ8A==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        primary: '#2563eb',
+                        secondary: '#475569',
+                        danger: '#ef4444',
+                        surface: '#ffffff',
+                        background: '#f8fafc',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style type="text/tailwindcss">
+        body { background-color: #f8fafc; color: #1e293b; }
+        
+        .fade-in { animation: fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        .alarm-active { animation: pulse-red 2s infinite; }
+        @keyframes pulse-red { 0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.7); } 50% { box-shadow: 0 0 0 20px rgba(239,68,68,0); } }
+
+        .glass-header { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(226, 232, 240, 0.8); }
+        
+        .card-base { @apply bg-white rounded-2xl shadow-sm border border-slate-100 transition-all duration-300; }
+        .card-hover { @apply hover:shadow-lg hover:-translate-y-1; }
+
+        .btn-primary { @apply px-5 py-2.5 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white rounded-xl shadow-md hover:shadow-lg transition-all text-sm font-medium tracking-wide; }
+        .btn-secondary { @apply px-4 py-2 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-slate-800 rounded-lg transition-all text-sm font-medium shadow-sm; }
+        .btn-danger { @apply px-4 py-2 bg-red-50 border border-red-200 text-red-600 hover:bg-red-100 rounded-lg transition-all text-sm font-medium shadow-sm; }
+
+        .tab-btn { @apply px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 whitespace-nowrap; }
+        .tab-active { @apply bg-blue-100 text-blue-700 shadow-sm; }
+        .tab-inactive { @apply text-slate-500 hover:bg-slate-100 hover:text-slate-700; }
+
+        .input-std { @apply w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all; }
+        
+        .drop-zone { transition: all 0.3s ease; }
+        .drop-zone.dragover { border-color: #3b82f6; background-color: #eff6ff; }
+        
+        #gis-map { height: 100%; width: 100%; background: #e2e8f0; border-radius: 1rem; z-index: 1; }
+
+        /* Toggle Button Styles */
+        .toggle-btn { @apply px-4 py-2 text-sm font-medium transition-colors border-y border-r border-slate-200 first:border-l first:rounded-l-lg last:rounded-r-lg; }
+        .toggle-active { @apply bg-blue-600 text-white border-blue-600 hover:bg-blue-700; }
+        .toggle-inactive { @apply bg-white text-slate-600 hover:bg-slate-50; }
+    </style>
+</head>
+<body class="flex flex-col min-h-screen">
+
+    <!-- Login Overlay -->
+    <div id="login-overlay" class="fixed inset-0 bg-slate-900/50 z-50 flex items-center justify-center backdrop-blur-sm">
+        <form onsubmit="handleLogin(event)" class="bg-white p-10 rounded-3xl shadow-2xl max-w-sm w-full text-center border border-white/20">
+            <div class="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-sm">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+            </div>
+            <h1 class="text-2xl font-bold text-slate-800 mb-2">CGO Dashboard</h1>
+            <p class="text-sm text-slate-500 mb-8">Please sign in to continue</p>
+            
+            <div class="space-y-4 text-left">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase mb-1 ml-1">Username</label>
+                    <input type="text" id="username" class="input-std" placeholder="admin" required>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase mb-1 ml-1">Password</label>
+                    <input type="password" id="password" class="input-std" placeholder="••••••••" required>
+                </div>
+            </div>
+            
+            <div id="login-error" class="text-red-500 text-xs mt-4 hidden bg-red-50 py-2 rounded-lg">Invalid credentials.</div>
+            <button type="submit" class="w-full btn-primary mt-8">Sign In</button>
+        </form>
+    </div>
+
+    <!-- Alarm Overlay -->
+    <div id="alarm-overlay" class="fixed inset-0 bg-red-900/90 z-[60] flex items-center justify-center backdrop-blur-md hidden">
+        <div class="bg-white p-12 rounded-3xl shadow-2xl max-w-lg w-full border-4 border-red-500 text-center alarm-active relative">
+             <div class="w-24 h-24 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-6">
+                <svg class="w-12 h-12 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+            </div>
+            <h2 class="text-4xl font-extrabold text-red-600 mb-2 tracking-tight">ALARM TRIGGERED</h2>
+            <p id="alarm-purpose-display" class="text-2xl font-medium text-slate-800 mb-10">Meeting Reminder</p>
+            <button onclick="dismissAlarm()" class="w-full py-4 bg-red-600 hover:bg-red-700 text-white font-bold text-lg rounded-2xl shadow-xl transition-transform transform active:scale-95">Acknowledge & Dismiss</button>
+        </div>
+    </div>
+    
+    <!-- Zoom Modal -->
+    <div id="zoom-modal" class="fixed inset-0 bg-slate-900/80 z-[70] flex items-center justify-center hidden backdrop-blur-sm" onclick="closeZoomModal()">
+        <div class="bg-white p-8 rounded-3xl w-11/12 h-5/6 relative flex flex-col shadow-2xl" onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center mb-6">
+                <h2 id="zoom-title" class="text-3xl font-bold text-slate-800 pl-4 border-l-4 border-blue-600"></h2>
+                <button onclick="closeZoomModal()" class="p-2 bg-slate-100 hover:bg-slate-200 rounded-full transition-colors">
+                    <svg class="w-6 h-6 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            
+            <!-- Tally Header for Zoomed View -->
+            <div id="zoom-tally" class="flex flex-wrap gap-2 mb-4 px-1"></div>
+
+            <div class="flex-grow relative w-full overflow-hidden bg-slate-50 rounded-2xl border border-slate-100 p-4">
+                <canvas id="zoom-canvas" class="hidden"></canvas>
+                <div id="zoom-numeric-content" class="hidden w-full h-full overflow-y-auto custom-scrollbar"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Map Data Modal -->
+    <div id="map-modal" class="fixed inset-0 bg-slate-900/60 z-[70] flex items-center justify-center hidden backdrop-blur-sm" onclick="document.getElementById('map-modal').classList.add('hidden')">
+        <div class="bg-white rounded-2xl w-11/12 max-w-6xl h-5/6 flex flex-col shadow-2xl overflow-hidden" onclick="event.stopPropagation()">
+            <div class="px-8 py-5 border-b border-slate-100 flex justify-between items-center bg-white">
+                <h2 id="map-modal-title" class="text-2xl font-bold text-slate-800">Region Data</h2>
+                <button onclick="document.getElementById('map-modal').classList.add('hidden')" class="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+            <div id="map-modal-content" class="flex-grow overflow-auto p-8 custom-scrollbar bg-slate-50/50"></div>
+        </div>
+    </div>
+
+    <!-- Alarm Audio -->
+    <audio id="alarm-sound" loop preload="auto">
+        <source src="data:audio/mp3;base64,//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq//uQxAAAAANIAAAAAExBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq" type="audio/mpeg">
+    </audio>
+
+    <!-- Header -->
+    <header class="glass-header sticky top-0 z-40 px-8 py-4 flex justify-between items-center w-full">
+        <!-- Left Side: Time and Date + Status -->
+        <div class="flex items-center gap-6">
+            <div class="text-left hidden md:block">
+                <p id="clock-time" class="text-xl font-bold text-slate-700 leading-none tracking-tight"></p>
+                <p id="clock-date" class="text-xs text-slate-500 font-medium mt-1 uppercase tracking-wide"></p>
+            </div>
+             <!-- Status Badge -->
+             <div id="file-badge" class="hidden flex items-center gap-2 px-3 py-1 bg-green-50 text-green-700 rounded-full text-xs font-semibold border border-green-100">
+                <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+                Processing
+            </div>
+        </div>
+
+        <!-- Right Side: Title -->
+        <div>
+            <h1 class="text-2xl font-bold text-slate-800 tracking-tight">📊 CGO Dashboard</h1>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-grow p-6 md:p-8 max-w-[1920px] mx-auto w-full flex flex-col">
+        <!-- Navigation -->
+        <div class="mb-8 border-b border-slate-200">
+            <nav class="flex space-x-2 overflow-x-auto pb-1" id="nav-container"></nav>
+        </div>
+
+        <!-- Content Areas -->
+        <div id="content-home" class="hidden h-full flex flex-col items-center animate-fade-in">
+             <div class="w-full max-w-5xl h-[75vh] bg-white rounded-2xl shadow-md border border-slate-200 relative mb-6 overflow-hidden flex flex-col items-center p-0">
+                 <!-- Leaflet GIS Map Container -->
+                 <div id="gis-map" class="z-10 relative w-full h-full flex items-center justify-center"></div>
+
+                 <!-- Floating Upload Control -->
+                 <div class="absolute bottom-6 right-6 bg-white/95 backdrop-blur-md p-4 rounded-2xl shadow-xl border border-slate-200 flex flex-col items-center gap-3 z-[1000]">
+                    <div id="map-status" class="flex items-center gap-2">
+                         <span class="relative flex h-2 w-2">
+                          <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                          <span class="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+                        </span>
+                        <p class="text-xs text-slate-500 font-medium">Map Inactive. Upload WESM list.</p>
+                    </div>
+                    
+                    <div class="flex gap-2 w-full">
+                         <label class="btn-primary cursor-pointer text-center text-xs px-3 py-2 flex-1">
+                             Upload WESM
+                             <input type="file" class="hidden" accept=".xlsx,.xls" onchange="handleWESMUpload(this)">
+                         </label>
+                         <button onclick="clearCloudData('home')" class="btn-danger text-xs px-3 py-2">Clean Data</button>
+                    </div>
+                 </div>
+            </div>
+
+            <!-- Footer Actions -->
+            <div class="flex flex-wrap justify-center gap-4 pb-10" id="home-footer"></div>
+        </div>
+
+        <div id="content-alerts" class="hidden animate-fade-in"></div>
+        <div id="content-hvdc" class="hidden animate-fade-in"></div>
+        
+        <div id="content-typhoon" class="hidden h-full flex flex-col animate-fade-in">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-slate-700">Typhoon Tracker</h3>
+                <button onclick="refreshTyphoon()" class="btn-secondary">Refresh Map</button>
+            </div>
+            <iframe id="windy-frame" class="w-full h-[70vh] rounded-3xl shadow-xl border border-slate-200" src="https://embed.windy.com/embed2.html?lat=12.879&lon=121.774&detailLat=12.879&detailLon=121.774&width=650&height=450&zoom=5&level=surface&overlay=wind&product=ecmwf&menu=&message=&marker=&calendar=now&pressure=&type=map&location=coordinates&detail=&metricWind=default&metricTemp=default&radarRange=-1"></iframe>
+        </div>
+
+        <div id="content-pagasa" class="hidden h-full flex flex-col animate-fade-in">
+             <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-slate-700">PAGASA Weather</h3>
+                <button onclick="refreshPagasa()" class="btn-secondary">Refresh Site</button>
+            </div>
+             <iframe id="pagasa-frame" class="w-full h-[70vh] rounded-3xl shadow-xl border border-slate-200" src="https://bagong.pagasa.dost.gov.ph/"></iframe>
+        </div>
+
+        <div id="content-alarms" class="hidden h-full animate-fade-in">
+            <div class="bg-white rounded-3xl shadow-lg border border-slate-100 p-8 max-w-5xl mx-auto">
+                <div class="flex justify-between items-center mb-8 pb-6 border-b border-slate-100">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800">Alarm Configuration</h2>
+                        <p class="text-sm text-slate-400 mt-1">Manage your automated alerts</p>
+                    </div>
+                    <div class="bg-red-50 text-red-600 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-2 border border-red-100">
+                        <span class="animate-ping h-2 w-2 rounded-full bg-red-500"></span>
+                        Monitoring Active
+                    </div>
+                </div>
+                <div class="overflow-hidden rounded-xl border border-slate-200 mb-8">
+                    <table class="w-full text-sm text-left text-slate-500">
+                        <thead class="text-xs uppercase bg-slate-50 text-slate-700">
+                            <tr>
+                                <th class="px-6 py-4 font-bold">#</th>
+                                <th class="px-6 py-4 font-bold">Date</th>
+                                <th class="px-6 py-4 font-bold">Time</th>
+                                <th class="px-6 py-4 font-bold w-1/3">Purpose / Message</th>
+                                <th class="px-6 py-4 font-bold text-center">Sound</th>
+                                <th class="px-6 py-4 font-bold text-center">Active</th>
+                            </tr>
+                        </thead>
+                        <tbody id="alarms-table-body" class="divide-y divide-slate-100 bg-white"></tbody>
+                    </table>
+                </div>
+                <div class="flex justify-end gap-3">
+                    <button onclick="testAlarmSound()" class="btn-secondary">Test Sound</button>
+                    <button onclick="saveAlarms()" class="btn-primary">Save Configuration</button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="bg-white border-t border-slate-100 text-slate-400 py-8 mt-auto text-center relative">
+        <p class="text-xs font-medium tracking-wide">Auto-generated Infographic Dashboard</p>
+        <p class="absolute left-8 bottom-8 text-[10px] text-slate-300 font-bold">RRF © 2024</p>
+    </footer>
+
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+        import { getFirestore, doc, getDoc, setDoc, deleteDoc, collection } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+        const firebaseConfig = JSON.parse('{"apiKey":"","authDomain":"test-app.firebaseapp.com","projectId":"test-app","storageBucket":"test-app.appspot.com","messagingSenderId":"123","appId":"1:123:web:123"}'); 
+        const app = initializeApp(typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        
+        let currentUser = null;
+
+        // Init Auth
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Auth Failed", error);
+            }
+        };
+        
+        initAuth();
+
+        // AUTH Listener
+        onAuthStateChanged(auth, (user) => {
+            currentUser = user;
+            if(user) {
+                loadCloudData();
+            }
+        });
+
+        // --- GLOBAL FUNCTIONS EXPOSED FOR HTML ONCLICK ---
+        window.saveToCloud = async (ctx, isAuto = false) => {
+            if(!currentUser) return; // Silent fail if auth not ready
+            
+            let dataToSave = null;
+            if(ctx === 'home') {
+                if(!window.wesmData) return; // Nothing to save
+                dataToSave = { data: JSON.stringify(window.wesmData), type: 'map' };
+            } else {
+                const stored = localStorage.getItem(`data_${ctx}`);
+                if(!stored) return;
+                dataToSave = { data: stored, type: 'sheets', ts: localStorage.getItem(`ts_${ctx}`) };
+            }
+
+            try {
+                const coll = collection(db, 'artifacts', appId, 'public', 'data', 'cgo_dashboard');
+                await setDoc(doc(coll, ctx), dataToSave);
+                if(!isAuto) alert("Data saved to cloud! It is now accessible from other devices.");
+            } catch(e) {
+                console.error(e);
+                if(!isAuto) alert("Save failed: " + e.message);
+            }
+        };
+
+        window.clearCloudData = async (ctx) => {
+            if(!confirm("Are you sure? This will delete the data for everyone.")) return;
+            
+            // Clear Local - Using window.resetData to avoid scope issues
+            if(ctx === 'home') {
+                window.wesmData = null;
+                document.getElementById('map-status').innerHTML = '<span class="text-slate-500 font-medium">Map Inactive</span>';
+                if(window.luzonLayer) { 
+                     window.luzonLayer.setStyle({color:'grey', fillOpacity: 0.2});
+                     window.visayasLayer.setStyle({color:'grey', fillOpacity: 0.2});
+                     window.mindanaoLayer.setStyle({color:'grey', fillOpacity: 0.2});
+                }
+            } else {
+                window.resetData(ctx);
+            }
+
+            // Clear Cloud
+            if(currentUser) {
+                try {
+                    const coll = collection(db, 'artifacts', appId, 'public', 'data', 'cgo_dashboard');
+                    await deleteDoc(doc(coll, ctx));
+                    alert("Cloud data cleared.");
+                } catch(e) {
+                    console.error(e);
+                }
+            }
+        };
+
+        async function loadCloudData() {
+            const tabs = ['home', 'alerts', 'hvdc'];
+            const coll = collection(db, 'artifacts', appId, 'public', 'data', 'cgo_dashboard');
+            
+            for(const ctx of tabs) {
+                try {
+                    const snap = await getDoc(doc(coll, ctx));
+                    if(snap.exists()) {
+                        const val = snap.data();
+                        if(ctx === 'home') {
+                            window.wesmData = JSON.parse(val.data);
+                            document.getElementById('map-status').innerHTML = '<span class="text-green-600 font-bold bg-green-50 px-2 py-1 rounded">Map Active (Cloud)</span>';
+                            if(window.luzonLayer) {
+                                window.luzonLayer.setStyle({color:'red', fillOpacity: 0.4});
+                                window.visayasLayer.setStyle({color:'yellow', fillOpacity: 0.4});
+                                window.mindanaoLayer.setStyle({color:'blue', fillOpacity: 0.4});
+                            }
+                        } else {
+                            localStorage.setItem(`data_${ctx}`, val.data);
+                            localStorage.setItem(`ts_${ctx}`, val.ts || 'Cloud Sync');
+                            // Ensure renderStored exists before calling
+                            if(typeof window.renderStored === 'function') {
+                                window.renderStored(ctx);
+                            }
+                        }
+                    }
+                } catch(e) {
+                    console.error("Load error", e);
+                }
+            }
+        }
+    </script>
+
+    <script>
+        // --- CONFIG & STATE ---
+        const TABS = [
+            { id: 'home', label: 'Homepage' },
+            { id: 'alerts', label: 'Alerts, Market Intervention, & Responding Mechanism' }, 
+            { id: 'hvdc', label: 'HVDC and SIR Issuance' }, 
+            { id: 'typhoon', label: 'Typhoon Track' },
+            { id: 'pagasa', label: 'PAGASA' },
+            { id: 'alarms', label: 'Alarms' }
+        ];
+        
+        let globalChartType = 'bar';
+        let zoomChartInstance = null;
+        let leafletMap = null;
+        
+        // Define TARGET HEADERS in specific order
+        const TARGET_HEADERS = [
+            "Market Participant",
+            "Name",
+            "Region",
+            "Market Trading Node",
+            "Station Name",
+            "Facility Name",
+            "GEAP Winning Bidder",
+            "Type",
+            "Classification",
+            "Max. Stable Load (Pmax, MW)",
+            "Min. Stable Load(Pmin, MW)",
+            "Max. Ramp Rate (RR, MW/Min)",
+            "Rated Capacity",
+            "Registration Phase",
+            "Location",
+            "Remarks"
+        ];
+        
+        const TAB_STATE = {
+            alerts: { view: 'graph' },
+            hvdc: { view: 'graph' }
+        };
+
+        // --- INITIALIZATION ---
+        window.addEventListener('DOMContentLoaded', () => {
+            initNavigation();
+            initDataTabs();
+            initAlarms(); 
+            setInterval(updateClock, 1000);
+            updateClock();
+            
+            if(sessionStorage.getItem('isLoggedIn')) {
+                document.getElementById('login-overlay').classList.add('hidden');
+                initLeafletMap();
+                loadSavedData();
+            }
+        });
+
+        function initNavigation() {
+            const nav = document.getElementById('nav-container');
+            const footer = document.getElementById('home-footer');
+            
+            TABS.forEach(t => {
+                const btn = document.createElement('button');
+                btn.id = `nav-${t.id}`;
+                btn.className = `tab-btn tab-inactive`;
+                btn.textContent = t.label;
+                btn.onclick = () => switchTab(t.id);
+                nav.appendChild(btn);
+
+                if(t.id !== 'home') {
+                     const fBtn = document.createElement('button');
+                     fBtn.className = "px-6 py-4 bg-white border border-slate-200 hover:border-blue-300 hover:shadow-md rounded-2xl text-slate-600 font-semibold transition-all duration-300 flex-grow md:flex-none text-sm";
+                     fBtn.innerHTML = `Go to ${t.label}`;
+                     fBtn.onclick = () => switchTab(t.id);
+                     footer.appendChild(fBtn);
+                }
+            });
+            switchTab('home');
+        }
+
+        function switchTab(id) {
+            TABS.forEach(t => {
+                const el = document.getElementById(`content-${t.id}`);
+                if (el) el.classList.add('hidden');
+                const btn = document.getElementById(`nav-${t.id}`);
+                if (btn) btn.className = "tab-btn tab-inactive";
+            });
+            document.getElementById(`content-${id}`).classList.remove('hidden');
+            document.getElementById(`nav-${id}`).className = "tab-btn tab-active";
+            
+            if(id === 'home' && leafletMap) setTimeout(() => leafletMap.invalidateSize(), 100);
+        }
+
+        // --- DATA TABS LOGIC ---
+        function initDataTabs() {
+            ['alerts', 'hvdc'].forEach(ctx => {
+                const div = document.getElementById(`content-${ctx}`);
+                const colorClass = ctx === 'alerts' ? 'blue' : 'orange';
+                
+                div.innerHTML = `
+                    <div id="conn-panel-${ctx}" class="hidden mb-8 bg-${colorClass}-50/50 border border-${colorClass}-100 rounded-2xl p-5 flex justify-between items-center backdrop-blur-sm">
+                        <div class="flex items-center gap-4">
+                            <div class="h-10 w-10 rounded-full bg-${colorClass}-100 flex items-center justify-center text-${colorClass}-600">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                            </div>
+                            <div>
+                                <p class="text-sm font-bold text-${colorClass}-900" id="conn-text-${ctx}">Connected</p>
+                                <p id="ts-${ctx}" class="text-xs text-${colorClass}-600 font-medium opacity-80"></p>
+                            </div>
+                        </div>
+                        <button onclick="refreshData('${ctx}')" class="btn-refresh hover:bg-white text-${colorClass}-700 border-${colorClass}-200">Refresh Data</button>
+                    </div>
+
+                    <div id="upload-sec-${ctx}" class="mb-12 max-w-2xl mx-auto mt-10">
+                        <div class="card-base p-8 text-center">
+                             <div class="w-16 h-16 bg-${colorClass}-50 text-${colorClass}-500 rounded-full flex items-center justify-center mx-auto mb-4">
+                                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                             </div>
+                             <h3 class="text-lg font-bold text-slate-800 mb-1">Upload Data for ${ctx.toUpperCase()}</h3>
+                             <p class="text-sm text-slate-500 mb-6">Drag and drop your Excel file here or click to browse</p>
+                             
+                             <label class="drop-zone flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer hover:bg-slate-50 hover:border-${colorClass}-400 transition-colors mb-6" for="file-upload-${ctx}">
+                                <span class="text-sm font-medium text-slate-600">Select File</span>
+                                <input type="file" id="file-upload-${ctx}" class="hidden" onchange="handleFile(this, '${ctx}')">
+                            </label>
+                            
+                            <div class="relative">
+                                <div class="absolute inset-0 flex items-center"><div class="w-full border-t border-slate-200"></div></div>
+                                <div class="relative flex justify-center text-sm"><span class="px-2 bg-white text-slate-400">Or load via URL</span></div>
+                            </div>
+                            
+                            <div class="mt-6 flex gap-3">
+                                <input id="link-${ctx}" type="text" class="input-std" placeholder="Paste Google Sheet or SharePoint Link...">
+                                <button onclick="connectLink('${ctx}')" class="btn-primary whitespace-nowrap">Load URL</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="header-${ctx}" class="hidden flex flex-col md:flex-row justify-between items-center mb-6 pb-4 border-b border-slate-200 gap-4">
+                        <div class="flex flex-col gap-1">
+                             <div class="text-xs font-medium text-slate-500 bg-slate-100 px-3 py-1 rounded-full w-fit">Data as of: <span id="ts-file-${ctx}" class="text-slate-800 font-bold">--</span></div>
+                             <div class="flex gap-2 mt-1">
+                                 <!-- Updated Link Input Section -->
+                                 <div class="flex items-center gap-2">
+                                     <input id="active-link-${ctx}" type="text" class="input-std text-xs py-1 h-8" placeholder="Update Link...">
+                                     <button onclick="updateLink('${ctx}')" class="btn-primary text-xs py-1 px-3 h-8">Update</button>
+                                     <button onclick="clearCloudData('${ctx}')" class="btn-danger text-xs px-3 py-1 h-8">Clean</button>
+                                 </div>
+                             </div>
+                        </div>
+                        
+                        <div class="flex gap-3 items-center">
+                            <!-- Toggle Buttons -->
+                            <div class="flex rounded-lg border border-slate-200 overflow-hidden shadow-sm">
+                                <button id="btn-graph-${ctx}" onclick="setView('${ctx}', 'graph')" class="toggle-btn toggle-active">Graph View</button>
+                                <button id="btn-numeric-${ctx}" onclick="setView('${ctx}', 'numeric')" class="toggle-btn toggle-inactive">Numeric View</button>
+                            </div>
+                            
+                            <div class="h-6 w-px bg-slate-200"></div>
+                            
+                            <div id="chart-selector-${ctx}">
+                                <select id="chart-${ctx}" onchange="renderStored('${ctx}')" class="text-sm font-medium text-slate-600 bg-transparent outline-none cursor-pointer px-2 py-2 rounded hover:bg-slate-50 transition-colors">
+                                    <option value="bar">Bar Chart</option>
+                                    <option value="doughnut">Doughnut</option>
+                                    <option value="pie">Pie Chart</option>
+                                </select>
+                            </div>
+                        </div>
+                        
+                        <button onclick="resetData('${ctx}')" class="text-xs font-bold text-slate-400 hover:text-red-500 transition-colors">Load Local</button>
+                    </div>
+                    <div id="data-${ctx}" class="fade-in hidden"></div>
+                `;
+                
+                setupDragDrop(ctx);
+            });
+        }
+        
+        function setupDragDrop(ctx) {
+            const dropZone = document.querySelector(`label[for="file-upload-${ctx}"]`);
+            if (!dropZone) return;
+
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault(); e.stopPropagation();
+                }, false);
+            });
+            ['dragenter', 'dragover'].forEach(name => dropZone.addEventListener(name, () => dropZone.classList.add('dragover'), false));
+            ['dragleave', 'drop'].forEach(name => dropZone.addEventListener(name, () => dropZone.classList.remove('dragover'), false));
+            dropZone.addEventListener('drop', (e) => handleFiles(e.dataTransfer.files, ctx), false);
+        }
+        
+        // --- VIEW CONTROL ---
+        function setView(ctx, mode) {
+            TAB_STATE[ctx].view = mode;
+            
+            // Update UI buttons
+            const btnGraph = document.getElementById(`btn-graph-${ctx}`);
+            const btnNumeric = document.getElementById(`btn-numeric-${ctx}`);
+            const chartSelector = document.getElementById(`chart-selector-${ctx}`);
+            
+            if(mode === 'graph') {
+                btnGraph.className = 'toggle-btn toggle-active';
+                btnNumeric.className = 'toggle-btn toggle-inactive';
+                chartSelector.style.display = 'block';
+            } else {
+                btnGraph.className = 'toggle-btn toggle-inactive';
+                btnNumeric.className = 'toggle-btn toggle-active';
+                chartSelector.style.display = 'none';
+            }
+            
+            renderStored(ctx);
+        }
+
+        // --- CORE DATA HANDLING ---
+        function handleFile(input, ctx) {
+            if(!input.files[0]) return;
+            const reader = new FileReader();
+            reader.onload = e => processData(e.target.result, ctx);
+            reader.readAsArrayBuffer(input.files[0]);
+        }
+        
+        function handleFiles(files, ctx) {
+            if (files.length > 0) {
+                 const mockInput = { files: files };
+                 handleFile(mockInput, ctx);
+            }
+        }
+
+        // NEW: Update Link Function (called from header input)
+        async function updateLink(ctx) {
+            const input = document.getElementById(`active-link-${ctx}`);
+            const url = input.value.trim();
+            if(url) {
+                // Save and connect
+                localStorage.setItem(`link_${ctx}`, url);
+                await connectLink(ctx); // This will fetch and auto-save to cloud
+            } else {
+                // If empty, maybe just refresh existing?
+                connectLink(ctx);
+            }
+        }
+
+        async function connectLink(ctx) {
+            const urlInput = document.getElementById(`link-${ctx}`); // Upload section input
+            const activeInput = document.getElementById(`active-link-${ctx}`); // Header input
+            
+            let url = '';
+            if(activeInput && activeInput.value.trim()) url = activeInput.value.trim();
+            else if(urlInput && urlInput.value.trim()) url = urlInput.value.trim();
+            
+            if (!url) url = localStorage.getItem(`link_${ctx}`);
+            if (!url) return alert('Please enter a Google Sheet URL.');
+
+            const match = url.match(/\/d\/(.*?)(\/|$)/);
+            if (match && match[1]) {
+                const sheetId = match[1];
+                const exportUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx`;
+                
+                try {
+                    const statusSpan = document.getElementById(`ts-${ctx}`);
+                    if(statusSpan) statusSpan.textContent = "Fetching...";
+                    const response = await fetch(exportUrl);
+                    if (!response.ok) throw new Error("Failed. Ensure sheet is Public.");
+                    const buffer = await response.arrayBuffer();
+                    
+                    localStorage.setItem(`link_${ctx}`, url);
+                    processData(buffer, ctx);
+                    alert("Google Sheet loaded successfully.");
+                } catch (err) {
+                    console.error(err);
+                    alert("Error loading Google Sheet. Make sure the link is Public.");
+                    if(document.getElementById(`ts-${ctx}`)) document.getElementById(`ts-${ctx}`).textContent = "Error";
+                }
+            } else {
+                alert("If this is a SharePoint link, please use the direct download functionality. Public access to SharePoint often requires authentication not supported here.");
+            }
+        }
+
+        function processData(buffer, ctx) {
+            try {
+                const wb = XLSX.read(buffer, {type:'array'});
+                let data = [];
+                
+                // HVDC (Tab 3) & Alerts (Tab 2) Logic: Read hidden sheets
+                // Use header:1 to get raw array to ensure all hidden sheets are captured correctly 
+                wb.SheetNames.forEach((n, i) => {
+                    const isHidden = wb.Workbook?.Sheets[i]?.Hidden > 0;
+                    if ((ctx === 'alerts' && isHidden) || (ctx === 'hvdc' && isHidden)) {
+                         const rows = XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1});
+                         if(rows.length) data.push({name: n, rows: rows});
+                    }
+                });
+
+                if(!data.length && !data.rows) return alert("No valid data found (checked for hidden sheets).");
+
+                const ts = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                localStorage.setItem(`data_${ctx}`, JSON.stringify(data));
+                localStorage.setItem(`ts_${ctx}`, ts);
+                renderStored(ctx);
+                
+                // Auto-save to cloud
+                window.saveToCloud(ctx, true);
+                
+            } catch(e) { alert("Error parsing file."); console.error(e); }
+        }
+
+        // Global so Module can access
+        window.renderStored = function(ctx) {
+            const data = JSON.parse(localStorage.getItem(`data_${ctx}`));
+            const ts = localStorage.getItem(`ts_${ctx}`);
+            if(!data) return;
+
+            document.getElementById(`upload-sec-${ctx}`).classList.add('hidden');
+            document.getElementById(`header-${ctx}`).classList.remove('hidden');
+            document.getElementById(`data-${ctx}`).classList.remove('hidden');
+            document.getElementById(`ts-file-${ctx}`).textContent = ts;
+            
+            // Populate active link input if exists
+            const activeInput = document.getElementById(`active-link-${ctx}`);
+            if(activeInput) {
+                const savedLink = localStorage.getItem(`link_${ctx}`);
+                if(savedLink) activeInput.value = savedLink;
+            }
+
+            const container = document.getElementById(`data-${ctx}`);
+            container.innerHTML = '';
+
+            // Handle View State UI (Non-Recursive)
+            const state = TAB_STATE[ctx] || {view: 'graph'};
+            const btnGraph = document.getElementById(`btn-graph-${ctx}`);
+            const btnNumeric = document.getElementById(`btn-numeric-${ctx}`);
+            const chartSelector = document.getElementById(`chart-selector-${ctx}`);
+            
+            if (state.view === 'graph') {
+                if(btnGraph) btnGraph.className = 'toggle-btn toggle-active';
+                if(btnNumeric) btnNumeric.className = 'toggle-btn toggle-inactive';
+                if(chartSelector) chartSelector.style.display = 'block';
+            } else {
+                if(btnGraph) btnGraph.className = 'toggle-btn toggle-inactive';
+                if(btnNumeric) btnNumeric.className = 'toggle-btn toggle-active';
+                if(chartSelector) chartSelector.style.display = 'none';
+            }
+
+            const cType = document.getElementById(`chart-${ctx}`).value;
+            const grid = document.createElement('div');
+            grid.className = "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6";
+
+            data.forEach(sheet => {
+                const labels = sheet.rows.map(r => r[0]);
+                const vals = sheet.rows.map(r => r[1]);
+                const clean = labels.map((l, i) => ({l, v: parseFloat(String(vals[i]).replace(/,/g,''))})).filter(x => x.l != null && x.l !== '' && !isNaN(x.v));
+                
+                if(clean.length) {
+                    const card = state.view === 'numeric' ? createNumericCard(sheet.name, clean, ctx) : createGraphCard(sheet.name, clean, cType, ctx);
+                    grid.appendChild(card);
+                }
+            });
+            container.appendChild(grid);
+        }
+
+        // Global so Module can access
+        window.resetData = function(ctx) {
+            localStorage.removeItem(`data_${ctx}`);
+            document.getElementById(`upload-sec-${ctx}`).classList.remove('hidden');
+            document.getElementById(`header-${ctx}`).classList.add('hidden');
+            document.getElementById(`data-${ctx}`).classList.add('hidden');
+            document.getElementById(`data-${ctx}`).innerHTML = '';
+        }
+
+        // --- RENDERERS ---
+        function createNumericCard(title, data, ctx) {
+            const wrapper = document.createElement('div');
+            wrapper.className = "card-base card-hover p-4 flex flex-col cursor-pointer";
+            wrapper.style.borderTop = `4px solid ${getColor(data[0].l)}`;
+            // UPDATED: Pass ctx to openModal
+            wrapper.onclick = () => openModal(title, data, 'numeric', null, ctx);
+
+            let content = `<h3 class="font-bold text-slate-800 mb-4 truncate text-base">${title}</h3><div class="flex flex-wrap justify-center gap-3">`;
+            data.forEach(d => {
+                content += `
+                    <div class="bg-slate-50 p-2 rounded-lg border border-slate-100 flex flex-col items-center justify-center flex-1 min-w-[90px] max-w-[48%] sm:max-w-[30%]">
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 text-center w-full whitespace-normal">${d.l}</p>
+                        <p class="text-xl font-extrabold text-black">${d.v.toLocaleString()}</p>
+                    </div>`;
+            });
+            wrapper.innerHTML = content + `</div>`;
+            return wrapper;
+        }
+
+        function createGraphCard(title, data, type, ctx) {
+            const wrapper = document.createElement('div');
+            wrapper.className = "card-base card-hover p-4 flex flex-col cursor-pointer";
+            wrapper.style.borderTop = `4px solid ${getColor(data[0].l)}`;
+            // UPDATED: Pass ctx to openModal
+            wrapper.onclick = () => openModal(title, data, 'graph', type, ctx);
+
+            // Generate Tally Header for Graphs
+            let tallyHtml = '<div class="flex flex-wrap gap-1.5 mb-3">';
+            data.forEach(d => {
+                tallyHtml += `<span class="px-2 py-1 bg-slate-50 border border-slate-100 rounded text-[10px] font-semibold text-slate-600">${d.l}: <span class="text-slate-900">${d.v.toLocaleString()}</span></span>`;
+            });
+            tallyHtml += '</div>';
+
+            wrapper.innerHTML = `<h3 class="font-bold text-slate-800 mb-2 truncate text-base">${title}</h3>
+                                 ${tallyHtml}
+                                 <div class="h-48 relative"><canvas></canvas></div>`;
+            
+            const ctx2d = wrapper.querySelector('canvas').getContext('2d');
+            
+            // Show Axes for both HVDC and Alerts tabs on the card
+            const showAxes = ctx === 'hvdc' || ctx === 'alerts';
+
+            new Chart(ctx2d, {
+                type: type,
+                data: {
+                    labels: data.map(d=>d.l),
+                    datasets: [{
+                        data: data.map(d=>d.v),
+                        backgroundColor: data.map(d=>getColor(d.l)),
+                        borderWidth: 0,
+                        borderRadius: type==='bar'?8:0
+                    }]
+                },
+                options: { 
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: type!=='bar', position:'bottom', labels:{font:{family:'Inter', size:11}, boxWidth:10, usePointStyle:true} } },
+                    scales: {
+                        x: { display: showAxes, grid: { display: false }, ticks: { font: { size: 10 } } }, 
+                        y: { display: showAxes || type==='bar', grid:{color:'#f1f5f9'}, ticks: { font: { size: 10 } } }
+                    }
+                }
+            });
+            return wrapper;
+        }
+
+        // --- UTILS ---
+        function getColor(l) {
+            if (l == null) return '#64748b';
+            l = String(l).toLowerCase();
+            
+            // Tab 2 (Alerts) Specific Colors
+            if(l.includes('no. of rrm')) return '#FF00FF'; // Magenta
+            if(l.includes('no. of nrm')) return '#4B0082'; // Indigo
+
+            // New Data Points
+            if(l.includes('autotrip')) return '#000000'; // Black
+            if(l.includes('autoblock')) return '#808080'; // Grey
+            if(l.includes('emergency')) return '#E9967A'; // Dark Peach
+            
+            // HVDC Specific Colors
+            if(l.includes('ormoc-naga hvdc')) return '#374151'; // Dark Grey
+            if(l.includes('lala-dumanjug hvdc')) return '#ea580c'; // Dark Orange
+            if(l.includes('naga cs')) return '#8b5cf6'; // Violet
+            if(l.includes('ormoc cs')) return '#15803d'; // Dark Green
+            if(l.includes('lala cs')) return '#9333ea'; // Purple
+            if(l.includes('dumanjug cs')) return '#0d9488'; // Blue Green
+            if(l.includes('naga-ormoc')) return '#374151'; // Dark Grey
+            if(l.includes('lala-dumajug') || l.includes('lala-dumanjug')) return '#ea580c'; // Dark Orange
+            
+            // General
+            if(l.includes('lvm')) return '#e11d48';
+            if(l.includes('vm')) return '#84cc16';
+            if(l.includes('lv')) return '#7f1d1d';
+            if(l.includes('red alert') || l.includes('luzon')) return '#ef4444';
+            if(l.includes('yellow') || l.includes('visayas')) return '#eab308';
+            if(l.includes('blue') || l.includes('mindanao')) return '#3b82f6';
+            if(l.includes('wdan')) return '#f97316';
+            if(l.includes('so ')) return '#334155';
+            return '#64748b'; 
+        }
+
+        // --- MODALS ---
+        // UPDATED: Added ctx parameter to determine if axes should be shown
+        function openModal(title, data, mode, type, ctx) {
+            const modal = document.getElementById('zoom-modal');
+            const numDiv = document.getElementById('zoom-numeric-content');
+            const cvs = document.getElementById('zoom-canvas');
+            const tallyDiv = document.getElementById('zoom-tally');
+            
+            document.getElementById('zoom-title').textContent = title;
+            modal.classList.remove('hidden');
+
+            // Generate Tally for Zoom Modal (Replicates Card Tally)
+            let tallyHtml = '';
+            data.forEach(d => {
+                tallyHtml += `<span class="px-3 py-1.5 bg-slate-100 border border-slate-200 rounded-lg text-sm font-semibold text-slate-600">${d.l}: <span class="text-slate-900">${d.v.toLocaleString()}</span></span>`;
+            });
+            tallyDiv.innerHTML = tallyHtml;
+
+            if(mode === 'numeric') {
+                cvs.classList.add('hidden');
+                numDiv.classList.remove('hidden');
+                tallyDiv.classList.add('hidden'); // Hide small tally if in numeric zoom mode
+                
+                numDiv.innerHTML = `<div class="flex flex-wrap justify-center items-center gap-6 p-10 min-h-full">
+                    ${data.map(d => `
+                        <div class="bg-white p-8 rounded-3xl border border-slate-100 shadow-xl flex flex-col items-center justify-center w-72 h-72 shrink-0 hover:scale-105 transition-transform">
+                            <p class="text-sm font-bold uppercase tracking-widest text-slate-400 mb-6 text-center leading-relaxed">${d.l}</p>
+                            <p class="text-6xl font-black text-slate-800 tracking-tight">${d.v.toLocaleString()}</p>
+                        </div>`).join('')}
+                </div>`;
+            } else {
+                numDiv.classList.add('hidden');
+                cvs.classList.remove('hidden');
+                tallyDiv.classList.remove('hidden'); // Show small tally for graph mode
+                
+                if(zoomChartInstance) zoomChartInstance.destroy();
+                
+                // Show axes for HVDC and Alerts in zoom mode as well
+                const showAxes = ctx === 'hvdc' || ctx === 'alerts';
+
+                zoomChartInstance = new Chart(cvs, {
+                    type: type,
+                    plugins: [ChartDataLabels],
+                    data: {
+                        labels: data.map(d=>d.l),
+                        datasets: [{ 
+                            label: title, // Fix: Ensure dataset has a label
+                            data: data.map(d=>d.v), 
+                            backgroundColor: data.map(d=>getColor(d.l)),
+                            borderRadius: type==='bar'?8:0,
+                            borderWidth: 0
+                        }]
+                    },
+                    options: { 
+                        responsive: true, maintainAspectRatio: false,
+                        plugins: { 
+                            // Fix: Hide legend for bar charts to remove "undefined" box
+                            legend: { display: type !== 'bar', position:'bottom', labels:{font:{family:'Inter', size:14}, padding: 20} },
+                            tooltip: { backgroundColor: 'rgba(30, 41, 59, 0.9)', padding: 12, cornerRadius: 8 },
+                            datalabels: { 
+                                color:'white', 
+                                font:{family:'Inter', weight:'bold', size:14}, 
+                                formatter: Math.round,
+                                anchor: 'center',
+                                align: 'center'
+                            } 
+                        },
+                        scales: {
+                            // Enable X and Y axis in zoom mode for both tabs
+                            x: { display: showAxes, grid: { display: false }, ticks: { font: { size: 14 } } }, 
+                            y: { display: showAxes || type==='bar', grid:{color:'#f1f5f9'}, ticks: { font: { size: 14 } } }
+                        }
+                    }
+                });
+            }
+        }
+        function closeZoomModal() { document.getElementById('zoom-modal').classList.add('hidden'); }
+
+        // --- MAP & UPLOAD ---
+        function handleWESMUpload(input) {
+            if(!input.files[0]) return;
+            const r = new FileReader();
+            r.onload = e => {
+                const wb = XLSX.read(e.target.result, {type:'array'});
+                // Find sheet matching "registered capacity" (case-insensitive)
+                const targetName = wb.SheetNames.find(n => n.toLowerCase().trim() === 'registered capacity');
+                
+                if(!targetName) return alert("Error: Worksheet 'registered capacity' not found.");
+                
+                // Parse ALL data using header:1 (Array of Arrays) to capture raw structure
+                // This guarantees we get columns A, B, C... regardless of empty headers
+                window.wesmData = XLSX.utils.sheet_to_json(wb.Sheets[targetName], { header: 1 });
+                
+                // Activate Map
+                document.getElementById('map-status').innerHTML = '<span class="text-green-600 font-bold bg-green-50 px-2 py-1 rounded">Map Active</span>';
+                if(leafletMap) {
+                     window.luzonLayer.setStyle({color:'red', fillOpacity: 0.4});
+                     window.visayasLayer.setStyle({color:'yellow', fillOpacity: 0.4});
+                     window.mindanaoLayer.setStyle({color:'blue', fillOpacity: 0.4});
+                }
+                alert("WESM Data Loaded from 'registered capacity'. Map regions active.");
+                
+                // Auto-save map data
+                window.saveToCloud('home', true);
+            };
+            r.readAsArrayBuffer(input.files[0]);
+        }
+        
+        function handleRegionClick(regionName) {
+            const modal = document.getElementById('map-modal');
+            const title = document.getElementById('map-modal-title');
+            const content = document.getElementById('map-modal-content');
+            
+            if (!window.wesmData) return alert("Please upload the WESM Registered List first.");
+
+            // 1. Intelligent Header Detection
+            // Scan first 50 rows to find the row containing "Region". Skips blank/title rows.
+            let headerRowIndex = -1;
+            let regionColIndex = -1;
+
+            for(let i = 0; i < Math.min(window.wesmData.length, 50); i++) {
+                const row = window.wesmData[i];
+                if (!row) continue;
+                
+                // Find index of cell that looks like "Region"
+                const idx = row.findIndex(cell => cell && String(cell).trim().toLowerCase() === 'region');
+                if (idx !== -1) {
+                    headerRowIndex = i;
+                    regionColIndex = idx;
+                    break;
+                }
+            }
+
+            if (headerRowIndex === -1) {
+                return alert("Could not find a 'Region' column in the first 50 rows. Please check the file format.");
+            }
+
+            const headerRow = window.wesmData[headerRowIndex];
+
+            // 2. Filter Data Rows
+            const regionData = window.wesmData.slice(headerRowIndex + 1).filter(row => {
+                const cellValue = row[regionColIndex];
+                return cellValue && String(cellValue).trim().toLowerCase() === regionName.toLowerCase();
+            });
+
+            title.textContent = `Power Plants in ${regionName}`;
+            
+            let html = `<div class="mb-6"><input onkeyup="filterTbl()" id="map-search" class="input-std pl-10" placeholder="Search power plants..."></div>
+                <div class="rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+                <table id="map-tbl" class="w-full text-sm text-left border-collapse">`;
+
+            if(regionData.length > 0) {
+                // 3. Dynamic Header Generation (Force 14 Columns A-N)
+                // Use actual header row from file if available, otherwise fallback to FIXED_HEADERS
+                const fileHeaderRow = window.wesmData[headerRowIndex];
+                const colCount = Math.max(fileHeaderRow.length, 14); // At least 14
+
+                html += `<thead><tr class="bg-slate-50/80 border-b border-slate-200">`;
+                for(let i = 0; i < colCount; i++) {
+                    // Prioritize file header, fallback to fixed name, fallback to Col Index
+                    let label = (fileHeaderRow && fileHeaderRow[i]) || FIXED_HEADERS[i] || `Col ${String.fromCharCode(65 + i)}`;
+                    html += `<th class="p-4 font-bold text-slate-700 whitespace-nowrap sticky top-0 bg-slate-50">${label}</th>`;
+                }
+                html += '</tr></thead><tbody class="bg-white divide-y divide-slate-100">';
+                
+                // 4. Data Population
+                regionData.forEach(row => {
+                    html += '<tr class="hover:bg-blue-50/50 transition-colors">';
+                    for (let i = 0; i < colCount; i++) {
+                        let val = row[i];
+                        if (val === undefined || val === null) val = '';
+                        html += `<td class="p-4 text-slate-600 whitespace-nowrap">${val}</td>`;
+                    }
+                    html += '</tr>';
+                });
+                html += '</tbody>';
+            } else {
+                html += '<tbody><tr><td class="p-8 text-center text-slate-500" colspan="100%">No Data Found for this Region</td></tr></tbody>';
+            }
+            
+            content.innerHTML = html + '</table></div>';
+            modal.classList.remove('hidden');
+        }
+        
+        // Define missing functions in global scope
+        window.filterTbl = () => {
+            const term = document.getElementById('map-search').value.toLowerCase();
+            const rows = document.querySelectorAll('#map-tbl tbody tr');
+            rows.forEach(r => r.style.display = r.innerText.toLowerCase().includes(term) ? '' : 'none');
+        };
+        
+        window.showMapData = handleRegionClick;
+
+        function refreshTyphoon() { document.getElementById('windy-frame').src += ''; }
+        function refreshPagasa() { document.getElementById('pagasa-frame').src += ''; }
+
+        // --- ALARMS & LOGIN ---
+        function handleLogin(e) {
+            e.preventDefault();
+            const u = document.getElementById('username').value;
+            const p = document.getElementById('password').value;
+            if(u === 'admin' && p === 'password') {
+                sessionStorage.setItem('isLoggedIn', 'true');
+                document.getElementById('login-overlay').classList.add('hidden');
+                const a = document.getElementById('alarm-sound');
+                a.volume=0.1; a.play().then(()=>{a.pause(); a.currentTime=0; a.volume=1;});
+                initLeafletMap();
+                loadSavedData();
+            } else {
+                document.getElementById('login-error').classList.remove('hidden');
+            }
+        }
+
+        function initAlarms() {
+            const tbody = document.getElementById('alarms-table-body');
+            if (!tbody) return; 
+
+            tbody.innerHTML = '';
+            const alarms = JSON.parse(localStorage.getItem('alarms') || '[]');
+            while(alarms.length < 10) alarms.push({active:true});
+            
+            alarms.forEach((a, i) => {
+                tbody.innerHTML += `
+                    <tr class="group hover:bg-slate-50">
+                        <td class="px-6 py-4 font-medium text-slate-400">${i+1}</td>
+                        <td class="px-6"><input id="d-${i}" type="date" class="bg-transparent border-b border-transparent hover:border-slate-300 focus:border-blue-500 outline-none w-full text-slate-700" value="${a.date||''}"></td>
+                        <td class="px-6"><input id="t-${i}" type="time" class="bg-transparent border-b border-transparent hover:border-slate-300 focus:border-blue-500 outline-none w-full text-slate-700" value="${a.time||''}"></td>
+                        <td class="px-6 w-1/3"><input id="p-${i}" type="text" class="bg-transparent border-b border-transparent hover:border-slate-300 focus:border-blue-500 outline-none w-full text-slate-700 placeholder-slate-300" placeholder="Alert Description" value="${a.purpose||''}"></td>
+                        <td class="px-6 text-center"><input id="s-${i}" type="checkbox" class="accent-blue-600 w-4 h-4" ${a.sound!==false?'checked':''}></td>
+                        <td class="px-6 text-center"><input id="a-${i}" type="checkbox" class="accent-green-600 w-4 h-4" ${a.active!==false?'checked':''}></td>
+                    </tr>`;
+            });
+        }
+
+        function saveAlarms() {
+            const alarms = [];
+            for(let i=0; i<10; i++) {
+                alarms.push({
+                    date: document.getElementById(`d-${i}`).value,
+                    time: document.getElementById(`t-${i}`).value,
+                    purpose: document.getElementById(`p-${i}`).value,
+                    sound: document.getElementById(`s-${i}`).checked,
+                    active: document.getElementById(`a-${i}`).checked
+                });
+            }
+            localStorage.setItem('alarms', JSON.stringify(alarms));
+            alert("Configuration Saved");
+        }
+
+        let lastTrigger = "";
+        function updateClock() {
+            const now = new Date();
+            document.getElementById('clock-time').textContent = now.toLocaleTimeString('en-US', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+            document.getElementById('clock-date').textContent = now.toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric'});
+            
+            const nowStr = now.toISOString().slice(0,10) + ' ' + now.toTimeString().slice(0,5);
+            if(nowStr === lastTrigger) return;
+            
+            const alarms = JSON.parse(localStorage.getItem('alarms') || '[]');
+            const active = alarms.find(a => a.active && a.date === now.toISOString().slice(0,10) && a.time === now.toTimeString().slice(0,5));
+            
+            if(active) {
+                lastTrigger = nowStr;
+                document.getElementById('alarm-purpose-display').textContent = active.purpose || "System Alert";
+                document.getElementById('alarm-overlay').classList.remove('hidden');
+                if(active.sound !== false) document.getElementById('alarm-sound').play();
+            }
+        }
+
+        window.dismissAlarm = () => {
+            document.getElementById('alarm-overlay').classList.add('hidden');
+            const a = document.getElementById('alarm-sound');
+            a.pause(); a.currentTime = 0;
+        };
+
+        window.testAlarmSound = () => {
+            const a = document.getElementById('alarm-sound');
+            a.currentTime = 0; a.play().catch(e => alert("Please interact with the page first (click anywhere)."));
+        };
+        
+        function loadSavedData() {
+            initDataTabs(); 
+            // Removed 'fs' from load list
+            ['alerts', 'hvdc'].forEach(ctx => {
+                if(localStorage.getItem(`data_${ctx}`)) renderStored(ctx);
+            });
+        }
+        
+        window.refreshData = function(ctx) {
+            if(ctx === 'alerts' || ctx === 'hvdc') {
+                connectLink(ctx); 
+            }
+            renderStored(ctx);
+        }
+
+        function initLeafletMap() {
+            if(leafletMap) return;
+            leafletMap = L.map('gis-map').setView([12.8797, 121.7740], 6);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OSM' }).addTo(leafletMap);
+            
+            const style = { color: 'grey', weight: 1, fillOpacity: 0.2 };
+            window.luzonLayer = L.polygon([[18.6,120.8],[18.6,122.2],[12.5,124.2],[12.5,120]], {color:'grey', weight:1, fillOpacity:0.2}).addTo(leafletMap);
+            window.visayasLayer = L.polygon([[12.5,121],[12.5,125.5],[9,122]], {color:'grey', weight:1, fillOpacity:0.2}).addTo(leafletMap);
+            window.mindanaoLayer = L.polygon([[9.5,121],[9.8,126.5],[5,124]], {color:'grey', weight:1, fillOpacity:0.2}).addTo(leafletMap);
+
+            const clickHandler = (e) => {
+                if(!window.wesmData) return alert("Upload WESM list first.");
+                const region = e.target === window.luzonLayer ? 'Luzon' : (e.target === window.visayasLayer ? 'Visayas' : 'Mindanao');
+                showMapData(region);
+            };
+            window.luzonLayer.on('click', clickHandler); 
+            window.visayasLayer.on('click', clickHandler); 
+            window.mindanaoLayer.on('click', clickHandler);
+
+            setTimeout(() => leafletMap.invalidateSize(), 200);
+        }
+
+    </script>
+</body>
+</html>
